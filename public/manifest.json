@@ -1,0 +1,54 @@
+{
+  "manifest_version": 2,
+  "name": "PIA Proxy (unofficial)",
+  "short_name": "PIA Proxy",
+  "version": "0.1.0",
+  "description": "Unofficial, fail-closed Firefox client for Private Internet Access HTTPS proxies. Not affiliated with Private Internet Access.",
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "browser_action": {
+    "default_icon": "icons/icon.svg",
+    "default_popup": "ui/popup/index.html",
+    "default_title": "PIA Proxy"
+  },
+  "options_ui": {
+    "page": "ui/options/index.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module",
+    "persistent": true
+  },
+  "incognito": "spanning",
+  "permissions": [
+    "proxy",
+    "webRequest",
+    "webRequestBlocking",
+    "privacy",
+    "storage",
+    "alarms",
+    "notifications",
+    "contextualIdentities",
+    "cookies",
+    "<all_urls>"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "pia-proxy-unofficial@local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "web_accessible_resources": [
+    "ui/blocked/index.html"
+  ]
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-e2e/
+artifacts/
+e2e/.profile*/
+*.log
+e2e/.certs/
+e2e/.cache/

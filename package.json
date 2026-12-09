@@ -1,0 +1,35 @@
+{
+  "name": "pia-proxy-unofficial",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && vite build --config vite.content.config.ts",
+    "dev": "vite build --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "npm run build && web-ext lint --source-dir dist",
+    "start": "web-ext run --source-dir dist --firefox firefox",
+    "package": "npm run build && web-ext build --source-dir dist --artifacts-dir artifacts --overwrite-dest",
+    "e2e": "npm run build:e2e && node --test --test-force-exit --test-concurrency=1 e2e/",
+    "build:e2e": "vite build --mode e2e && vite build --mode e2e --config vite.content.config.ts"
+  },
+  "dependencies": {
+    "preact": "^10.0.0"
+  },
+  "devDependencies": {
+    "@types/firefox-webext-browser": "^143.0.1",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "geckodriver": "^8.0.0",
+    "selenium-webdriver": "^4.54.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "web-ext": "^10.9.0"
+  },
+  "allowScripts": {
+    "geckodriver@8.0.0": true
+  }
+}

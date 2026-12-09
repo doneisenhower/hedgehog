@@ -1,0 +1,86 @@
+import { render } from "preact";
+import { useState } from "preact/hooks";
+import type { UiState } from "../../shared/messages";
+import { STATUS_TEXT, useBackground } from "../shared/hooks";
+
+function Login({ call, pending }: { call: ReturnType<typeof useBackground>["call"]; pending: boolean }) {
+  const [username, setU] = useState("");
+  const [password, setP] = useState("");
+  const [remember, setR] = useState(true);
+  return (
+    <form
+      class="card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void call({ type: "login", username, password, remember }).then((ok) => ok && setP(""));
+      }}
+    >
+      <strong>Log in to PIA</strong>
+      <p><input type="text" placeholder="Username (p1234567)" autocomplete="username" value={username} onInput={(e) => setU(e.currentTarget.value)} required /></p>
+      <p><input type="password" placeholder="Password" autocomplete="current-password" value={password} onInput={(e) => setP(e.currentTarget.value)} required /></p>
+      <label class="row small">
+        <input type="checkbox" checked={remember} onChange={(e) => setR(e.currentTarget.checked)} />
+        <span>Remember password, so expired sessions renew automatically. It is stored unencrypted in the Firefox profile.</span>
+      </label>
+      <button class="primary" disabled={pending} type="submit">{pending ? "Logging in…" : "Log in"}</button>
+    </form>
+  );
+}
+
+function RegionPicker({ s, call, pending }: { s: UiState; call: ReturnType<typeof useBackground>["call"]; pending: boolean }) {
+  const fmt = (id: string) => {
+    const l = s.latency[id];
+    return l === undefined ? "" : l === null ? " (unreachable)" : ` (${l} ms)`;
+  };
+  const sorted = [...s.regions].sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <div class="card">
+      <label class="small muted" for="region">Region</label>
+      <select id="region" value={s.intent.region} disabled={pending} onChange={(e) => void call({ type: "setIntent", on: s.intent.on, region: e.currentTarget.value })}>
+        <option value="auto">Automatic (fastest)</option>
+        {sorted.map((r) => <option value={r.id} key={r.id}>{r.name}{fmt(r.id)}</option>)}
+      </select>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button disabled={pending} onClick={() => void call({ type: "refreshLatency" })}>Measure latency</button>
+        {s.intent.on && <button disabled={pending || s.busy} onClick={() => void call({ type: "reconnect" })}>Reconnect</button>}
+      </div>
+    </div>
+  );
+}
+
+function Popup() {
+  const { state: s, error, pending, call } = useBackground();
+  if (!s) return <div style="padding:16px" class="muted">Loading…</div>;
+  return (
+    <div style="padding:12px">
+      <div class={`status s-${s.status}`}>
+        <span class="dot" />
+        <div>
+          <div><strong>{STATUS_TEXT[s.status]}</strong></div>
+          <div class="small muted">
+            {s.currentRegion && (s.status === "connected" || s.status === "degraded") ? `${s.currentRegion.name} · exit ${s.exitIp ?? "?"}` : s.loggedIn ? `Logged in as ${s.username}` : "Not logged in"}
+          </div>
+        </div>
+        <input
+          type="checkbox"
+          class="switch"
+          aria-label="Proxy on/off"
+          checked={s.intent.on}
+          disabled={pending}
+          onChange={(e) => void call({ type: "setIntent", on: e.currentTarget.checked })}
+        />
+      </div>
+      {s.lastError && s.intent.on && <div class={s.status === "blocked" ? "err small" : "warn small"}>{s.lastError}</div>}
+      {error && <div class="err small">{error}</div>}
+      {s.intent.on && s.warnings.map((w) => <div class="warn small" key={w}>{w}</div>)}
+      {!s.loggedIn && <Login call={call} pending={pending} />}
+      {s.loggedIn && <RegionPicker s={s} call={call} pending={pending} />}
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <a href="#" class="small" onClick={(e) => { e.preventDefault(); void browser.runtime.openOptionsPage(); window.close(); }}>Settings</a>
+        {s.loggedIn && <button class="small" onClick={() => void call({ type: "logout" })}>Log out</button>}
+      </div>
+    </div>
+  );
+}
+
+render(<Popup />, document.getElementById("app")!);
