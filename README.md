@@ -15,6 +15,7 @@ npm test          # unit + property tests (vitest, fast-check)
 npm run build     # -> dist/
 npm start         # web-ext run with Firefox
 npm run e2e       # real Firefox against local mock PIA servers (HEADFUL=1 to watch)
+SIGNED_XPI=artifacts/<file>.xpi npm run e2e:restart   # startup leak test across a real restart (needs a signed build)
 npm run package   # -> artifacts/*.zip
 ```
 To install permanently, the extension has to be signed through AMO (it can be unlisted). Temporary installs through `about:debugging` disappear when Firefox restarts.

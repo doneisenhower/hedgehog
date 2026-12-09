@@ -11,15 +11,25 @@ export const ADDON_ID = "pia-proxy-250c3dc5@unofficial";
 export const UUID = "0d6b1f8e-5c1e-4b8a-9f00-e2e000000001";
 export const EXT = `moz-extension://${UUID}`;
 
-export async function launch({ headless = process.env.HEADFUL !== "1" } = {}) {
-  execFileSync(
-    "npx",
-    ["web-ext", "build", "--source-dir", "dist-e2e", "--artifacts-dir", CACHE, "--filename", "pia-e2e.zip", "--overwrite-dest"],
-    { cwd: ROOT, stdio: "ignore" },
-  );
+/**
+ * Starts Firefox with the extension.
+ * - default: fresh temp profile + temporary install of the e2e build
+ * - { profile, install, temporary: false }: persistent profile dir and a permanent
+ *   install of a signed .xpi (install: null = reuse what the profile already has)
+ */
+export async function launch({ headless = process.env.HEADFUL !== "1", profile, install, temporary = true, prefs: extraPrefs = {} } = {}) {
+  if (install === undefined) {
+    execFileSync(
+      "npx",
+      ["web-ext", "build", "--source-dir", "dist-e2e", "--artifacts-dir", CACHE, "--filename", "pia-e2e.zip", "--overwrite-dest"],
+      { cwd: ROOT, stdio: "ignore" },
+    );
+    install = join(CACHE, "pia-e2e.zip");
+  }
   const driverPath = await download(process.env.GECKODRIVER_VERSION ?? "0.37.1", CACHE);
   const opts = new firefox.Options();
   if (headless) opts.addArguments("-headless");
+  if (profile) opts.addArguments("-profile", profile);
   opts.setAcceptInsecureCerts(true);
   const prefs = {
     "network.dns.localDomains": HOSTS.join(","),
@@ -36,7 +46,7 @@ export async function launch({ headless = process.env.HEADFUL !== "1" } = {}) {
     "devtools.console.stdout.content": process.env.FF_CONSOLE === "1",
     "extensions.webextensions.log.level": process.env.FF_CONSOLE === "1" ? 0 : 60,
   };
-  for (const [k, v] of Object.entries(prefs)) opts.setPreference(k, v);
+  for (const [k, v] of Object.entries({ ...prefs, ...extraPrefs })) opts.setPreference(k, v);
   const driver = await new Builder()
     .forBrowser("firefox")
     .setFirefoxOptions(opts)
@@ -47,7 +57,7 @@ export async function launch({ headless = process.env.HEADFUL !== "1" } = {}) {
     )
     .build();
   await driver.manage().setTimeouts({ pageLoad: 25_000, script: 30_000 });
-  await driver.installAddon(join(CACHE, "pia-e2e.zip"), true);
+  if (install) await driver.installAddon(install, temporary);
   return new Session(driver);
 }
 
