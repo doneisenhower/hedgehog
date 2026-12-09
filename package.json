@@ -12,7 +12,7 @@
     "lint": "npm run build && web-ext lint --source-dir dist",
     "start": "web-ext run --source-dir dist --firefox firefox",
     "package": "npm run build && web-ext build --source-dir dist --artifacts-dir artifacts --overwrite-dest",
-    "e2e": "npm run build:e2e && node --test --test-force-exit --test-concurrency=1 e2e/leak.test.mjs",
+    "e2e": "npm run build:e2e && node --test --test-force-exit --test-concurrency=1 e2e/leak.test.mjs e2e/vectors.test.mjs",
     "build:e2e": "vite build --mode e2e && vite build --mode e2e --config vite.content.config.ts",
     "e2e:restart": "node --test --test-force-exit --test-concurrency=1 e2e/restart.test.mjs"
   },

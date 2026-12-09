@@ -13,6 +13,8 @@ A fail-closed Firefox client for Private Internet Access HTTPS proxies. It is no
 - Before traffic is allowed, the health check asks PIA whether it arrives through PIA. A leak tripwire blocks everything if any proxied request finishes without the proxy.
 - No proxy-auth prompts: rejected tokens are renewed silently. If renewal needs you, traffic stays blocked until you log in.
 - WebRTC is limited to proxied connections, and DNS prefetch and speculative connections are off while the proxy is on.
+- `e2e/vectors.test.mjs` loads a page that fires 15 kinds of request (fetch, XHR, beacons, WebSockets, workers, service workers, EventSource, fonts, iframes, prefetch, preconnect, dns-prefetch, WebRTC, …) and checks for leaks at the TCP, DNS (Firefox forced into logged DNS-over-HTTPS) and UDP (STUN) levels: connected, blocked, from bypassed pages, and in private windows. Every detector is first shown to catch traffic with the proxy off.
+- Known by design: a page on your bypass list goes direct, so WebRTC on that page can use UDP directly too.
 
 ## Develop
 ```

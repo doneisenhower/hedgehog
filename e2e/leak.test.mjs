@@ -215,12 +215,12 @@ describe("PIA proxy e2e", { timeout: 600_000 }, () => {
     await s.send({ type: "saveSettings", settings: { ...st.settings, bypassRules: ["bypass.test"] } });
     const p1 = uniq("bypassed");
     const p2 = uniq("not-bypassed");
-    assert.ok((await s.visit(`http://bypass.test:8080/${p1}`)).ok);
+    assert.ok((await s.visit(`http://bypass.test:8081/${p1}`)).ok);
     assert.ok((await s.visit(`${SITE}/${p2}`)).ok);
     assert.equal(m.directHits("bypass.test").filter((h) => h.path === `/${p1}`).length, 1);
     assertNoLeaks("bypass");
     // Per-tab indicator: the bypassed tab shows BYP, a proxied tab doesn't.
-    await s.visit(`http://bypass.test:8080/${uniq("badge")}`);
+    await s.visit(`http://bypass.test:8081/${uniq("badge")}`);
     const main = await s.driver.getWindowHandle();
     await s.driver.switchTo().newWindow("tab");
     await s.openPopup();
