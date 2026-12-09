@@ -1,6 +1,6 @@
 import { validate, type Persisted } from "./schema";
 
-const KEYS: Array<keyof Persisted> = ["schemaVersion", "settings", "intent", "auth", "regionCache", "latency"];
+const KEYS: Array<keyof Persisted> = ["schemaVersion", "settings", "intent", "auth", "regionCache", "latency", "events"];
 
 export async function load(): Promise<Persisted> {
   let raw: Record<string, unknown> = {};

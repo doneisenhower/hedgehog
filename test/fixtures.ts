@@ -14,6 +14,7 @@ export function snap(over: Partial<RouterSnapshot> = {}): RouterSnapshot {
     status: "connected",
     proxy: PROXY,
     candidate: null,
+    regionProxies: {},
     settings: defaultSettings(),
     extensionOrigin: ORIGIN,
     ...over,

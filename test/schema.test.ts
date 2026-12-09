@@ -36,3 +36,17 @@ describe("schema", () => {
     expect(validate({ auth: { token: "abcd", username: "p123", obtainedAt: 5 } }).auth).toEqual({ username: "p123", password: null, token: "abcd", obtainedAt: 5 });
   });
 });
+
+describe("schema: new fields", () => {
+  it("container region rules and favourites are validated", () => {
+    const v = validate({ settings: { containerRules: { a: "region:us-east", b: "region:", c: "region:Evil!", d: "direct" }, favoriteRegions: ["austria", "BAD ID", 3] } });
+    expect(v.settings.containerRules).toEqual({ a: "region:us-east", d: "direct" });
+    expect(v.settings.favoriteRegions).toEqual(["austria"]);
+  });
+  it("events are validated and capped", () => {
+    const events = Array.from({ length: 400 }, (_, i) => ({ t: i, level: "info", msg: `m${i}` }));
+    const v = validate({ events: [...events, { t: 1, level: "bogus", msg: "x" }, "junk"] });
+    expect(v.events).toHaveLength(300);
+    expect(v.events.at(-1)?.msg).toBe("m399");
+  });
+});

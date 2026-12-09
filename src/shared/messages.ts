@@ -1,4 +1,4 @@
-import type { Intent, Region, Settings, Status } from "../core/types";
+import type { Intent, LogEvent, Region, Settings, Status } from "../core/types";
 
 export interface UiState {
   status: Status;
@@ -23,10 +23,12 @@ export type Request =
   | { type: "saveSettings"; settings: Settings }
   | { type: "refreshLatency" }
   | { type: "reconnect" }
-  | { type: "tabBypass"; tabId: number };
+  | { type: "tabBypass"; tabId: number }
+  | { type: "getEvents" }
+  | { type: "clearEvents" };
 
 export type Response =
-  | { ok: true; state: UiState; tabBypass?: string | null }
+  | { ok: true; state: UiState; tabBypass?: string | null; events?: LogEvent[] }
   | { ok: false; error: string; state?: UiState };
 
 export interface StateBroadcast {

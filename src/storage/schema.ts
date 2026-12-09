@@ -3,7 +3,7 @@
  * these validators: anything invalid is replaced with a safe default, never
  * trusted. Defaults are the safest reasonable choice.
  */
-import type { Intent, Region, Settings } from "../core/types";
+import type { ContainerRule, Intent, LogEvent, Region, Settings } from "../core/types";
 import { PROXY_HOST_RE, PROXY_PORTS } from "../pia/constants";
 
 export const SCHEMA_VERSION = 1;
@@ -29,7 +29,11 @@ export interface Persisted {
   regionCache: RegionCache | null;
   /** region id -> latency ms (null = unreachable) */
   latency: Record<string, number | null>;
+  /** Recent activity, newest last (capped). */
+  events: LogEvent[];
 }
+
+export const MAX_EVENTS = 300;
 
 export function defaultSettings(): Settings {
   return {
@@ -38,6 +42,7 @@ export function defaultSettings(): Settings {
     mode: "proxy_all",
     proxyOnlyRules: [],
     containerRules: {},
+    favoriteRegions: [],
     allowRegionFailover: true,
     rememberPassword: true,
     privacy: {
@@ -58,6 +63,7 @@ export function defaults(): Persisted {
     auth: null,
     regionCache: null,
     latency: {},
+    events: [],
   };
 }
 
@@ -77,7 +83,9 @@ export function validateSettings(v: unknown): Settings {
   const cr: Settings["containerRules"] = {};
   if (isObj(v.containerRules)) {
     for (const [k, val] of Object.entries(v.containerRules)) {
-      if (k.length <= 200 && (val === "proxy" || val === "direct")) cr[k] = val;
+      if (k.length <= 200 && typeof val === "string" && (val === "proxy" || val === "direct" || /^region:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(val))) {
+        cr[k] = val as ContainerRule;
+      }
     }
   }
   return {
@@ -86,6 +94,7 @@ export function validateSettings(v: unknown): Settings {
     mode: oneOf(v.mode, ["proxy_all", "proxy_only_listed"] as const, d.mode),
     proxyOnlyRules: strArr(v.proxyOnlyRules),
     containerRules: cr,
+    favoriteRegions: strArr(v.favoriteRegions, 100).filter((x) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x)),
     allowRegionFailover: bool(v.allowRegionFailover, d.allowRegionFailover),
     rememberPassword: bool(v.rememberPassword, d.rememberPassword),
     privacy: {
@@ -142,5 +151,14 @@ export function validate(raw: Obj): Persisted {
     regionCache:
       rc && regions.length && typeof rc.fetchedAt === "number" ? { fetchedAt: rc.fetchedAt, regions } : null,
     latency,
+    events: Array.isArray(raw.events)
+      ? raw.events
+          .filter(
+            (e): e is LogEvent =>
+              isObj(e) && typeof e.t === "number" && typeof e.msg === "string" && ["info", "warn", "error"].includes(e.level as string),
+          )
+          .map((e) => ({ t: e.t, level: e.level, msg: e.msg.slice(0, 500) }))
+          .slice(-MAX_EVENTS)
+      : [],
   };
 }

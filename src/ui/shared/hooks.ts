@@ -37,7 +37,16 @@ export function useBackground() {
 export const STATUS_TEXT: Record<UiState["status"], string> = {
   off: "Off: traffic goes direct",
   connecting: "Connecting… (traffic held)",
-  connected: "Connected",
+  connected: "Protected",
   degraded: "Checking connection…",
   blocked: "Blocked: kill switch engaged",
+};
+
+/** A bit of personality under the plain status. */
+export const STATUS_FLAVOR: Record<UiState["status"], string> = {
+  off: "Napping. Sites see your real IP.",
+  connecting: "Sniffing out a safe path…",
+  connected: "Spines up. Your IP is hidden.",
+  degraded: "Something rustled; checking the burrow…",
+  blocked: "Curled up tight: nothing gets out.",
 };

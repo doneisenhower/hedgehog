@@ -240,6 +240,11 @@ async function handleMessage(req: Request): Promise<Response> {
       case "reconnect":
         void c.manualReconnect();
         break;
+      case "getEvents":
+        return { ok: true, state: c.uiState(), events: c.getEvents() };
+      case "clearEvents":
+        await c.clearEvents();
+        return { ok: true, state: c.uiState(), events: [] };
       case "tabBypass": {
         const tab = await browser.tabs.get(Number(req.tabId)).catch(() => null);
         return { ok: true, state: c.uiState(), tabBypass: tab ? tabBypassReason(c.snapshot(), tab) : null };
@@ -263,15 +268,28 @@ async function handleMessage(req: Request): Promise<Response> {
 
 // ---------------- Badge ----------------
 const BADGE: Record<UiState["status"], { text: string; color: string; title: string }> = {
-  off: { text: "", color: "#6b7280", title: "PIA Proxy: off (traffic goes direct)" },
-  connecting: { text: "…", color: "#6b7280", title: "PIA Proxy: connecting (traffic held)" },
-  connected: { text: "ON", color: "#2f855a", title: "PIA Proxy: connected" },
-  degraded: { text: "!", color: "#d97706", title: "PIA Proxy: checking connection" },
-  blocked: { text: "✕", color: "#c53030", title: "PIA Proxy: BLOCKED (kill switch engaged)" },
+  off: { text: "", color: "#6b7280", title: "Hedgehog: off (traffic goes direct)" },
+  connecting: { text: "…", color: "#6b7280", title: "Hedgehog: connecting (traffic held)" },
+  connected: { text: "ON", color: "#2f7d4f", title: "Hedgehog: protected" },
+  degraded: { text: "!", color: "#d97706", title: "Hedgehog: checking connection" },
+  blocked: { text: "✕", color: "#c53030", title: "Hedgehog: curled up (kill switch engaged)" },
 };
+
+const ICONS: Record<UiState["status"], string> = {
+  off: "/icons/hedgehog-off.svg",
+  connecting: "/icons/hedgehog.svg",
+  connected: "/icons/hedgehog.svg",
+  degraded: "/icons/hedgehog.svg",
+  blocked: "/icons/hedgehog-curled.svg",
+};
+let lastIcon = "";
 
 function onChange(state: UiState): void {
   const b = BADGE[state.status];
+  if (ICONS[state.status] !== lastIcon) {
+    lastIcon = ICONS[state.status];
+    void browser.browserAction.setIcon({ path: lastIcon });
+  }
   const warn = state.warnings.length > 0 && state.intent.on;
   void browser.browserAction.setBadgeText({ text: warn && state.status === "connected" ? "ON!" : b.text });
   void browser.browserAction.setBadgeBackgroundColor({ color: warn && state.status === "connected" ? "#d97706" : b.color });
@@ -294,7 +312,7 @@ async function updateTabBadge(tab: browser.tabs.Tab): Promise<void> {
     if (reason) {
       await browser.browserAction.setBadgeText({ tabId, text: "BYP" });
       await browser.browserAction.setBadgeBackgroundColor({ tabId, color: "#2563eb" });
-      await browser.browserAction.setTitle({ tabId, title: `PIA Proxy: this tab goes DIRECT (${reason}); your real IP is visible to this site` });
+      await browser.browserAction.setTitle({ tabId, title: `Hedgehog: this tab goes DIRECT (${reason}); your real IP is visible to this site` });
     } else {
       await browser.browserAction.setBadgeText({ tabId, text: null });
       await browser.browserAction.setBadgeBackgroundColor({ tabId, color: null });
@@ -332,7 +350,7 @@ async function start(): Promise<void> {
     applyPrivacy,
     save,
     notify: (title, message) => {
-      void browser.notifications.create({ type: "basic", title, message, iconUrl: browser.runtime.getURL("/icons/icon.svg") });
+      void browser.notifications.create({ type: "basic", title, message, iconUrl: browser.runtime.getURL("/icons/hedgehog.svg") });
     },
     isIncognitoAllowed: () => browser.extension.isAllowedIncognitoAccess(),
     onChange,
@@ -365,6 +383,13 @@ async function start(): Promise<void> {
   }, 15_000);
   self.addEventListener("online", () => ctrl?.onWake());
 }
+
+// Keyboard shortcut (default Alt+Shift+H; changeable in about:addons → ⚙ → Manage Extension Shortcuts).
+browser.commands.onCommand.addListener((name) => {
+  if (name !== "toggle-proxy" || !ctrl) return;
+  const on = !ctrl.snapshot().intentOn;
+  void ctrl.setIntent(on);
+});
 
 start().catch((e) => {
   // Storage is broken: stay fail-closed. Requests time out on `ready` and get blocked.

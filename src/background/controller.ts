@@ -3,11 +3,11 @@
  * `Deps` so the ladder, health and token logic can be unit-tested with fakes.
  */
 import { nextStatus, routesTraffic, type StatusEvent } from "../core/state";
-import type { ActiveProxy, Intent, Region, RouterSnapshot, Settings, Status } from "../core/types";
+import type { ActiveProxy, Intent, LogEvent, Region, RouterSnapshot, Settings, Status } from "../core/types";
 import { rankRegions } from "../net/latency";
 import { ApiError, proxyAuthHeader, proxyCredentials, type ProbeResult } from "../pia/api";
 import { TOKEN_REFRESH_AFTER_MS } from "../pia/constants";
-import type { Persisted } from "../storage/schema";
+import { MAX_EVENTS, type Persisted } from "../storage/schema";
 import type { UiState } from "../shared/messages";
 
 export interface Deps {
@@ -60,6 +60,7 @@ export class Controller {
   private reauthing: Promise<string | null> | null = null;
   private lastForcedLoginAt = Number.NEGATIVE_INFINITY;
   private loginWaiters: Array<(token: string | null) => void> = [];
+  private eventsSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private snap: RouterSnapshot;
 
   constructor(
@@ -83,7 +84,7 @@ export class Controller {
 
   /** Proxy host user traffic should currently use (for the error/leak tripwires). */
   isOurProxy(host: string | undefined, port: number | undefined): boolean {
-    const c = [this.proxy, this.candidate];
+    const c = [this.proxy, this.candidate, ...Object.values(this.snap.regionProxies)];
     return c.some((p) => p && p.host === host && (port === undefined || p.port === port));
   }
 
@@ -141,7 +142,9 @@ export class Controller {
   async setIntent(on: boolean, region?: string): Promise<void> {
     const regionChanged = region !== undefined && region !== this.p.intent.region;
     const intent: Intent = { on, region: region ?? this.p.intent.region };
+    const wasOn = this.p.intent.on;
     this.p = { ...this.p, intent };
+    if (on !== wasOn || regionChanged) this.log("info", on ? `Turned on (region: ${intent.region})` : "Turned off");
     // Routing changes take effect synchronously; persistence follows.
     if (!on) {
       this.runId++;
@@ -230,7 +233,7 @@ export class Controller {
   /** A request we sent to our proxy failed at the proxy level. */
   onProxyFailure(detail: string): void {
     if (!routesTraffic(this.status) || this.probing || this.connecting) return;
-    console.warn("proxy failure:", detail);
+    this.log("warn", `Proxy error: ${detail}`);
     void this.healthCheck("proxy-error");
   }
 
@@ -310,7 +313,7 @@ export class Controller {
   /** A proxied request completed without going through the proxy. */
   onLeakDetected(detail: string): void {
     if (this.status === "off") return;
-    console.error("LEAK DETECTED:", detail);
+    this.log("error", `LEAK TRIPWIRE: ${detail}. All traffic blocked.`);
     this.runId++;
     this.proxy = this.candidate = null;
     this.lastError = `Leak tripwire: a request bypassed the proxy (${detail}). All traffic blocked.`;
@@ -322,6 +325,7 @@ export class Controller {
   /** The machine resumed from sleep or the network came back: drop stale connections. */
   onWake(): void {
     if (this.status === "off") return;
+    this.log("info", "Woke from sleep or network came back; refreshing connections");
     if (this.proxy) {
       this.proxy = { ...this.proxy, isolationKey: this.newIsolationKey() };
       this.rebuild();
@@ -369,9 +373,54 @@ export class Controller {
       status: this.status,
       proxy: this.proxy,
       candidate: this.candidate,
+      regionProxies: Object.freeze(this.buildRegionProxies()),
       settings: this.p.settings,
       extensionOrigin: this.d.extensionOrigin,
     });
+  }
+
+  /**
+   * Proxies for containers pinned to a region. They share the main
+   * connection's token and isolation generation, so they rotate with it, and
+   * they exist only while the main connection is verified.
+   */
+  private buildRegionProxies(): Record<string, ActiveProxy> {
+    const out: Record<string, ActiveProxy> = {};
+    const token = this.p.auth?.token;
+    if (!this.proxy || !token || !routesTraffic(this.status)) return out;
+    const regions = this.p.regionCache?.regions ?? [];
+    for (const rule of Object.values(this.p.settings.containerRules)) {
+      if (!rule.startsWith("region:")) continue;
+      const id = rule.slice(7);
+      const r = regions.find((x) => x.id === id);
+      if (r && !out[id]) {
+        out[id] = { host: r.host, port: r.port, authHeader: this.proxy.authHeader, isolationKey: `${this.proxy.isolationKey}:${id}` };
+      }
+    }
+    return out;
+  }
+
+  // ---------- activity log ----------
+
+  log(level: LogEvent["level"], msg: string): void {
+    const events = [...this.p.events, { t: this.d.now(), level, msg }].slice(-MAX_EVENTS);
+    this.p = { ...this.p, events };
+    (level === "info" ? console.info : level === "warn" ? console.warn : console.error)(`[hedgehog] ${msg}`);
+    if (!this.eventsSaveTimer) {
+      this.eventsSaveTimer = setTimeout(() => {
+        this.eventsSaveTimer = null;
+        void this.d.save({ events: this.p.events });
+      }, 2000);
+    }
+  }
+
+  getEvents(): LogEvent[] {
+    return [...this.p.events];
+  }
+
+  async clearEvents(): Promise<void> {
+    this.p = { ...this.p, events: [] };
+    await this.d.save({ events: [] });
   }
 
   private async refreshPrivacy(): Promise<void> {
@@ -419,6 +468,7 @@ export class Controller {
     }
     this.consecutiveFailures++;
     this.lastError = `Health check failed (${why}): ${res.detail}`;
+    this.log("warn", this.lastError);
     this.dispatch({ type: "FAILURE" });
     // A dead token never recovers by waiting, so check for one and reconnect at once.
     if (!this.authRejected && this.p.auth && (await this.tokenRejected(this.p.auth.token))) this.authRejected = true;
@@ -453,7 +503,7 @@ export class Controller {
 
   private async runLadder(run: number, why: string): Promise<void> {
     const alive = () => run === this.runId && this.p.intent.on;
-    console.info(`connect (${why})`);
+    this.log("info", `Connecting (${why})`);
 
     let token = await this.ensureToken(false);
     if (!alive()) return;
@@ -491,11 +541,13 @@ export class Controller {
           this.lastError = chosen && region !== chosen ? `${chosen.name} unavailable; using ${region.name}` : null;
           this.consecutiveFailures = 0;
           this.retryDelayMs = 30_000;
+          this.log("info", `Connected via ${region.name}, exit IP ${res.ip || "?"}${this.lastError ? ` (${this.lastError})` : ""}`);
           this.dispatch({ type: "PROBE_OK" });
           return;
         }
         this.candidate = null;
         this.rebuild();
+        if (res.kind !== "leak") this.log("warn", `${region.name}: attempt ${attempt} failed (${res.detail})`);
         if (res.kind === "leak") {
           this.onLeakDetected(`probe through ${region.host} arrived from ${res.ip || "unknown IP"}`);
           return;
@@ -534,6 +586,7 @@ export class Controller {
     }
     try {
       const token = await this.d.login(auth.username, auth.password);
+      this.log("info", "PIA session renewed");
       const next = { ...auth, token, obtainedAt: this.d.now() };
       this.p = { ...this.p, auth: next };
       await this.d.save({ auth: next });
@@ -572,6 +625,7 @@ export class Controller {
     if (cache && this.d.now() - cache.fetchedAt < REGION_CACHE_MS) return cache.regions;
     try {
       const regions = await this.d.fetchRegions();
+      if (cache) this.reportRegionChanges(cache.regions, regions);
       const regionCache = { fetchedAt: this.d.now(), regions };
       this.p = { ...this.p, regionCache };
       await this.d.save({ regionCache });
@@ -583,12 +637,38 @@ export class Controller {
     }
   }
 
+  private reportRegionChanges(before: Region[], after: Region[]): void {
+    const now = new Set(after.map((r) => r.id));
+    const was = new Set(before.map((r) => r.id));
+    const removed = before.filter((r) => !now.has(r.id));
+    const added = after.filter((r) => !was.has(r.id));
+    if (!removed.length && !added.length) return;
+    const parts = [
+      removed.length ? `removed ${removed.map((r) => r.name).join(", ")}` : "",
+      added.length ? `added ${added.map((r) => r.name).join(", ")}` : "",
+    ].filter(Boolean);
+    this.log("info", `PIA region list changed: ${parts.join("; ")}`);
+    const yours = new Set([
+      this.p.intent.region,
+      ...this.p.settings.favoriteRegions,
+      ...Object.values(this.p.settings.containerRules).filter((r) => r.startsWith("region:")).map((r) => r.slice(7)),
+    ]);
+    const lostYours = removed.filter((r) => yours.has(r.id));
+    if (lostYours.length) {
+      this.d.notify(
+        "Hedgehog: a region you use is gone",
+        `PIA no longer offers ${lostYours.map((r) => r.name).join(", ")}. Pick another region in the popup or settings.`,
+      );
+    }
+  }
+
   private fail(message: string, retry: boolean): void {
     this.proxy = this.candidate = null;
     this.region = null;
     this.exitIp = null;
     const firstTime = this.status !== "blocked";
     this.lastError = message;
+    this.log("error", `Kill switch engaged: ${message}`);
     this.dispatch({ type: "GIVE_UP" });
     if (firstTime) this.d.notify("PIA proxy: traffic blocked", message);
     if (retry) this.scheduleRetry();

@@ -75,8 +75,20 @@ export function decide(snap: RouterSnapshot, req: RequestInfo): Decision {
   const s = snap.settings;
   if (s.bypassLocal && isLocalHost(host)) return { kind: "direct", reason: "local" };
 
-  const containerRule = req.cookieStoreId ? s.containerRules[req.cookieStoreId] : undefined;
+  const containerRule = req.cookieStoreId && Object.hasOwn(s.containerRules, req.cookieStoreId)
+    ? s.containerRules[req.cookieStoreId]
+    : undefined;
   if (containerRule === "direct") return { kind: "direct", reason: "container-direct" };
+
+  // Container pinned to its own region: that region's proxy or nothing.
+  if (containerRule?.startsWith("region:")) {
+    const id = containerRule.slice("region:".length);
+    const p = Object.hasOwn(snap.regionProxies, id) ? snap.regionProxies[id] : undefined;
+    if ((snap.status === "connected" || snap.status === "degraded") && p) {
+      return { kind: "proxy", proxy: p, reason: "container-region" };
+    }
+    return { kind: "block", reason: "container-region-unavailable" };
+  }
 
   const c = compiled(s);
   if (containerRule !== "proxy") {

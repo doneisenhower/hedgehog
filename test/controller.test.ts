@@ -315,3 +315,41 @@ describe("proxy auth challenges (prompt suppression)", () => {
     expect(await waiting).toBeNull();
   });
 });
+
+describe("region proxies, region list changes, activity log", () => {
+  it("builds per-container region proxies only while connected, rotating with the main key", async () => {
+    const h = setup({ persisted: { settings: { ...defaults().settings, containerRules: { c1: "region:france", c2: "region:nowhere" } } } });
+    expect(h.c.snapshot().regionProxies).toEqual({});
+    await h.c.init();
+    await settle();
+    const rp = h.c.snapshot().regionProxies;
+    expect(Object.keys(rp)).toEqual(["france"]);
+    expect(rp.france!.host).toBe(R("france").host);
+    expect(h.c.isOurProxy(R("france").host, 443)).toBe(true);
+    const k = rp.france!.isolationKey;
+    h.c.onWake();
+    expect(h.c.snapshot().regionProxies.france!.isolationKey).not.toBe(k);
+    h.c.onLeakDetected("x");
+    expect(h.c.snapshot().regionProxies).toEqual({});
+  });
+
+  it("notifies when a region you use disappears from PIA's list", async () => {
+    const h = setup({ persisted: { regionCache: { fetchedAt: 0, regions: REGIONS }, intent: { on: true, region: "norway" } } });
+    (h.deps.fetchRegions as ReturnType<typeof vi.fn>).mockResolvedValue([...REGIONS.filter((r) => r.id !== "norway"), R("spain")]);
+    await h.c.init();
+    await settle();
+    expect(h.notes.join()).toMatch(/no longer offers NORWAY/);
+    expect(h.c.getEvents().map((e) => e.msg).join()).toMatch(/removed NORWAY; added SPAIN/);
+    expect(h.c.getStatus()).toBe("blocked"); // pinned region gone: blocked, not silently moved
+  });
+
+  it("logs connection events", async () => {
+    const h = setup();
+    await h.c.init();
+    await settle();
+    const msgs = h.c.getEvents().map((e) => e.msg);
+    expect(msgs.some((m) => /Connected via AUSTRIA/.test(m))).toBe(true);
+    await h.c.clearEvents();
+    expect(h.c.getEvents()).toEqual([]);
+  });
+});

@@ -1,4 +1,4 @@
-# PIA Proxy (unofficial)
+# Hedgehog
 
 A fail-closed Firefox client for Private Internet Access HTTPS proxies. It is not affiliated with PIA.
 

@@ -92,3 +92,20 @@ describe("tabBypassReason", () => {
     expect(tabBypassReason(snap({ settings: s, intentOn: false }), { url: "https://www.bank.example/", id: 3 })).toBeNull();
   });
 });
+
+describe("container pinned to a region", () => {
+  const BETA = { ...PROXY, host: "beta.http-proxy.privateinternetbrowsing.com", isolationKey: "k1:beta" };
+  const s = { ...defaultSettings(), bypassRules: ["a.com"], containerRules: { c1: "region:beta" as const, c2: "region:gone" as const } };
+  it("routes through that region's proxy, ignoring the bypass list", () => {
+    const d = decide(snap({ settings: s, regionProxies: { beta: BETA } }), page("https://a.com/", { cookieStoreId: "c1" }));
+    expect(d).toMatchObject({ kind: "proxy", reason: "container-region", proxy: BETA });
+  });
+  it("blocks (never direct, never the main region) if that region is unavailable", () => {
+    expect(decide(snap({ settings: s, regionProxies: { beta: BETA } }), page("https://x.com/", { cookieStoreId: "c2" })).kind).toBe("block");
+    expect(decide(snap({ settings: s, regionProxies: {} }), page("https://x.com/", { cookieStoreId: "c1" })).kind).toBe("block");
+    expect(decide(snap({ settings: s, status: "blocked", regionProxies: { beta: BETA } }), page("https://x.com/", { cookieStoreId: "c1" })).kind).toBe("block");
+  });
+  it("local addresses still bypass", () => {
+    expect(decide(snap({ settings: s }), page("http://192.168.1.1/", { cookieStoreId: "c1" })).reason).toBe("local");
+  });
+});

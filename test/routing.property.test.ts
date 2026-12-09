@@ -15,7 +15,7 @@ const settings: fc.Arbitrary<Settings> = fc
     bypassRules: fc.array(ruleish, { maxLength: 5 }),
     mode: fc.constantFrom("proxy_all", "proxy_only_listed", "garbage"),
     proxyOnlyRules: fc.array(ruleish, { maxLength: 5 }),
-    containerRules: fc.dictionary(fc.string(), fc.constantFrom("proxy", "direct", "x")),
+    containerRules: fc.dictionary(fc.oneof(fc.string(), fc.constantFrom("firefox-container-1", "__proto__")), fc.constantFrom("proxy", "direct", "x", "region:beta", "region:gone", "region:")),
   })
   .map((r) => validateSettings(r));
 const host = fc.oneof(fc.domain(), fc.ipV4(), fc.ipV6().map((h) => `[${h}]`), fc.constantFrom(
@@ -36,7 +36,7 @@ describe("routing security invariant", () => {
   it("intent on => proxy via PIA, block, or an explicit direct reason; never throws", () => {
     fc.assert(
       fc.property(status, proxy, proxy, settings, req, (st, p, cand, s, r) => {
-        const snap: RouterSnapshot = { intentOn: true, status: st, proxy: p, candidate: cand, settings: s, extensionOrigin: ORIGIN };
+        const snap: RouterSnapshot = { intentOn: true, status: st, proxy: p, candidate: cand, regionProxies: p ? { beta: { ...p, host: "beta.http-proxy.privateinternetbrowsing.com" } } : {}, settings: s, extensionOrigin: ORIGIN };
         const d = decide(snap, r);
         if (d.kind === "proxy") {
           expect(PROXY_HOST_RE.test(d.proxy.host)).toBe(true);
@@ -48,6 +48,9 @@ describe("routing security invariant", () => {
         if (d.kind === "proxy" && d.reason === "proxied") {
           expect(["connected", "degraded"]).toContain(st);
         }
+        if (d.kind === "proxy" && d.reason === "container-region") {
+          expect(["connected", "degraded"]).toContain(st);
+        }
       }),
       { numRuns: 20000 },
     );
@@ -57,7 +60,7 @@ describe("routing security invariant", () => {
     fc.assert(
       fc.property(status, proxy, req, (st, p, r) => {
         const s = { ...validateSettings({}), bypassLocal: false };
-        const snap: RouterSnapshot = { intentOn: true, status: st, proxy: p, candidate: null, settings: s, extensionOrigin: ORIGIN };
+        const snap: RouterSnapshot = { intentOn: true, status: st, proxy: p, candidate: null, regionProxies: {}, settings: s, extensionOrigin: ORIGIN };
         const d = decide(snap, { ...r, tabId: Math.max(r.tabId, 0) });
         expect(d.kind).not.toBe("direct");
       }),

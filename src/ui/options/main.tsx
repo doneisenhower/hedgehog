@@ -1,8 +1,11 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { parseRule } from "../../core/hostmatch";
-import type { Settings } from "../../core/types";
-import { STATUS_TEXT, useBackground } from "../shared/hooks";
+import type { LogEvent, Settings } from "../../core/types";
+import { send } from "../../shared/messages";
+import { validateSettings } from "../../storage/schema";
+import { STATUS_FLAVOR, STATUS_TEXT, useBackground } from "../shared/hooks";
+import { flag, sortRegions } from "../shared/regions";
 
 const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
 const invalid = (rules: string[]) => rules.filter((r) => !r.startsWith("#") && !parseRule(r));
@@ -19,6 +22,44 @@ function RuleBox({ label, help, value, onChange }: { label: string; help: string
   );
 }
 
+function ActivityLog() {
+  const [events, setEvents] = useState<LogEvent[]>([]);
+  const load = () => void send({ type: "getEvents" }).then((r) => r.ok && setEvents(r.events ?? []));
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, []);
+  const text = events.map((e) => `${new Date(e.t).toISOString()} ${e.level.toUpperCase()} ${e.msg}`).join("\n");
+  return (
+    <section class="card">
+      <h2>📜 Activity</h2>
+      <p class="small muted">The latest {events.length} events: connections, failovers, session renewals and blocks. Stored only in this Firefox profile.</p>
+      <div class="log">
+        {events.length === 0 && <div class="muted">Nothing yet.</div>}
+        {[...events].reverse().map((e, i) => (
+          <div key={i} class={`l-${e.level}`}>
+            <span class="muted">{new Date(e.t).toLocaleString()}</span> {e.msg}
+          </div>
+        ))}
+      </div>
+      <p class="row-flex">
+        <button class="small" onClick={() => void navigator.clipboard.writeText(text)}>Copy</button>
+        <button class="small" onClick={() => void send({ type: "clearEvents" }).then(() => setEvents([]))}>Clear</button>
+      </p>
+    </section>
+  );
+}
+
+function download(name: string, data: string) {
+  const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function Options() {
   const { state, error, pending, call } = useBackground();
   const [draft, setDraft] = useState<Settings | null>(null);
@@ -26,6 +67,7 @@ function Options() {
   const [only, setOnly] = useState("");
   const [containers, setContainers] = useState<browser.contextualIdentities.ContextualIdentity[]>([]);
   const [saved, setSaved] = useState(false);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (state && !draft) {
@@ -38,7 +80,8 @@ function Options() {
     browser.contextualIdentities?.query({}).then(setContainers, () => setContainers([]));
   }, []);
 
-  if (!state || !draft) return <p class="muted">Loading…</p>;
+  if (!state || !draft) return <p class="muted">Waking the hedgehog…</p>;
+  const regions = sortRegions(state.regions);
   const set = (patch: Partial<Settings>) => {
     setSaved(false);
     setDraft({ ...draft, ...patch });
@@ -52,12 +95,21 @@ function Options() {
 
   return (
     <div>
-      <h1>PIA Proxy (unofficial)</h1>
-      <p class={`status s-${state.status}`}><span class="dot" /> {STATUS_TEXT[state.status]}{state.currentRegion ? ` · ${state.currentRegion.name}` : ""}</p>
+      <div class={`brand s-${state.status}`} style="border-radius:var(--radius);margin-bottom:12px">
+        <img src={`/icons/${state.status === "off" ? "hedgehog-off" : state.status === "blocked" ? "hedgehog-curled" : "hedgehog"}.svg`} alt="" style="width:56px;height:56px" />
+        <div>
+          <div class="title" style="font-size:22px">Hedgehog</div>
+          <div class="sub">
+            {STATUS_TEXT[state.status]}
+            {state.currentRegion ? ` · ${flag(state.currentRegion.iso)} ${state.currentRegion.name}` : ""} · {STATUS_FLAVOR[state.status]}
+          </div>
+        </div>
+      </div>
+      <p class="small muted">Unofficial fail-closed client for Private Internet Access HTTPS proxies. Not affiliated with PIA.</p>
       {state.warnings.map((w) => <div class="warn" key={w}>{w}</div>)}
 
       <section class="card">
-        <h2>Kill switch</h2>
+        <h2>🛡️ Kill switch</h2>
         <p class="small">
           Always on. While the proxy is switched on, a request goes through PIA, matches one of your bypass rules below, or is blocked.
           If PIA can't be reached, or a request is seen leaving outside the proxy, all traffic stops until a working proxy is confirmed.
@@ -71,7 +123,7 @@ function Options() {
       </section>
 
       <section class="card">
-        <h2>Split tunneling</h2>
+        <h2>🌿 Split tunneling</h2>
         <label class="row">
           <input type="checkbox" checked={draft.bypassLocal} onChange={(e) => set({ bypassLocal: e.currentTarget.checked })} />
           <span>Send local network traffic direct (localhost, 10/8, 172.16/12, 192.168/16, link-local, *.local)</span>
@@ -98,7 +150,7 @@ function Options() {
         {containers.length > 0 && (
           <div>
             <p><strong>Containers</strong></p>
-            <p class="small muted">Override routing for a whole Multi-Account Container.</p>
+            <p class="small muted">Override routing for a whole Multi-Account Container, or send it through its own region (e.g. "Shopping" via the UK). A container pinned to a region is blocked, never sent direct, if that region is unavailable.</p>
             {containers.map((c) => (
               <label class="row" key={c.cookieStoreId} style="align-items:center">
                 <span style={`color:${c.colorCode};min-width:160px`}>■ {c.name}</span>
@@ -109,13 +161,20 @@ function Options() {
                     const v = e.currentTarget.value;
                     const cr = { ...draft.containerRules };
                     if (v === "default") delete cr[c.cookieStoreId];
-                    else cr[c.cookieStoreId] = v as "proxy" | "direct";
+                    else cr[c.cookieStoreId] = v as Settings["containerRules"][string];
                     set({ containerRules: cr });
                   }}
                 >
                   <option value="default">Follow rules above</option>
                   <option value="proxy">Always proxy (ignore bypass list)</option>
                   <option value="direct">Always direct</option>
+                  {regions.length > 0 && (
+                    <optgroup label="Always via region">
+                      {regions.map((r) => (
+                        <option value={`region:${r.id}`} key={r.id}>{flag(r.iso)} {r.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </label>
             ))}
@@ -124,7 +183,7 @@ function Options() {
       </section>
 
       <section class="card">
-        <h2>Leak protection</h2>
+        <h2>💧 Leak protection</h2>
         <p class="small muted">Applied while the proxy is on. DNS prefetching and speculative connections are always disabled then, so DNS lookups never bypass the proxy.</p>
         <label class="row">
           <input type="radio" name="webrtc" checked={draft.privacy.webrtc === "proxy_only"} onChange={() => setPriv({ webrtc: "proxy_only" })} />
@@ -137,7 +196,7 @@ function Options() {
       </section>
 
       <section class="card">
-        <h2>Privacy extras</h2>
+        <h2>🍃 Privacy extras</h2>
         <label class="row"><input type="checkbox" checked={draft.privacy.trackingProtection} onChange={(e) => setPriv({ trackingProtection: e.currentTarget.checked })} />
           <span>Firefox tracking protection in all windows</span></label>
         <label class="row"><input type="checkbox" checked={draft.privacy.blockHyperlinkAuditing} onChange={(e) => setPriv({ blockHyperlinkAuditing: e.currentTarget.checked })} />
@@ -153,13 +212,53 @@ function Options() {
       </section>
 
       <section class="card">
-        <h2>Account</h2>
+        <h2>🔑 Account</h2>
         <label class="row">
           <input type="checkbox" checked={draft.rememberPassword} onChange={(e) => set({ rememberPassword: e.currentTarget.checked })} />
           <span>Remember my password so expired sessions renew automatically<br />
             <span class="small muted">It is stored unencrypted in your Firefox profile. If this is off, sessions last about 24 hours, after which traffic is blocked until you log in again. Turning it off deletes the stored password.</span></span>
         </label>
       </section>
+
+      <section class="card">
+        <h2>⌨️ Shortcut</h2>
+        <p class="small">Press <span class="chip">Alt+Shift+H</span> to turn Hedgehog on or off. To change it, go to about:addons → ⚙️ → Manage Extension Shortcuts.</p>
+      </section>
+
+      <section class="card">
+        <h2>📦 Backup</h2>
+        <p class="small muted">Export your settings (rules, containers, favourites, privacy options) to a file, or import them on another install. Your login is never included.</p>
+        <p class="row-flex">
+          <button onClick={() => download(`hedgehog-settings-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ hedgehogSettings: 1, settings: state.settings }, null, 2))}>
+            Export settings
+          </button>
+          <label class="row" style="margin:0">
+            <span class="small" style="align-self:center">Import:</span>
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={async (e) => {
+                const f = e.currentTarget.files?.[0];
+                if (!f) return;
+                try {
+                  const raw = JSON.parse(await f.text());
+                  const imported = validateSettings(raw?.settings ?? raw);
+                  setDraft(imported);
+                  setBypass(imported.bypassRules.join("\n"));
+                  setOnly(imported.proxyOnlyRules.join("\n"));
+                  setSaved(false);
+                  setImportMsg("Imported. Review below, then press Save settings.");
+                } catch {
+                  setImportMsg("That file isn't a valid settings export.");
+                }
+              }}
+            />
+          </label>
+        </p>
+        {importMsg && <div class="info small">{importMsg}</div>}
+      </section>
+
+      <ActivityLog />
 
       <section class="card">
         <h2>Limits</h2>

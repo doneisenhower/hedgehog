@@ -1,17 +1,17 @@
 {
   "manifest_version": 2,
-  "name": "PIA Proxy (unofficial)",
-  "short_name": "PIA Proxy",
-  "version": "0.1.1",
-  "description": "Unofficial, fail-closed Firefox client for Private Internet Access HTTPS proxies. Not affiliated with Private Internet Access.",
+  "name": "Hedgehog: fail-closed proxy for PIA",
+  "short_name": "Hedgehog",
+  "version": "0.2.0",
+  "description": "Unofficial, fail-closed Firefox client for Private Internet Access (PIA) HTTPS proxies, with a kill switch, split tunneling and leak protection. Not affiliated with PIA.",
   "icons": {
-    "48": "icons/icon.svg",
-    "96": "icons/icon.svg"
+    "48": "icons/hedgehog.svg",
+    "96": "icons/hedgehog.svg"
   },
   "browser_action": {
-    "default_icon": "icons/icon.svg",
+    "default_icon": "icons/hedgehog.svg",
     "default_popup": "ui/popup/index.html",
-    "default_title": "PIA Proxy"
+    "default_title": "Hedgehog"
   },
   "options_ui": {
     "page": "ui/options/index.html",
@@ -50,5 +50,13 @@
   },
   "web_accessible_resources": [
     "ui/blocked/index.html"
-  ]
+  ],
+  "commands": {
+    "toggle-proxy": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Turn Hedgehog on or off"
+    }
+  }
 }

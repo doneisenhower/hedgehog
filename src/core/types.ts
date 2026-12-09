@@ -34,6 +34,13 @@ export interface ActiveProxy {
 }
 
 export type WebRtcMode = "proxy_only" | "disable";
+export type ContainerRule = "proxy" | "direct" | `region:${string}`;
+
+export interface LogEvent {
+  t: number;
+  level: "info" | "warn" | "error";
+  msg: string;
+}
 export type RouteMode = "proxy_all" | "proxy_only_listed";
 
 export interface Settings {
@@ -44,8 +51,10 @@ export interface Settings {
   mode: RouteMode;
   /** In proxy_only_listed mode, only these hosts are proxied. */
   proxyOnlyRules: string[];
-  /** cookieStoreId -> route override for that container. */
-  containerRules: Record<string, "proxy" | "direct">;
+  /** cookieStoreId -> route override for that container: proxy, direct, or "region:<id>". */
+  containerRules: Record<string, ContainerRule>;
+  /** Region ids pinned to the top of the region list. */
+  favoriteRegions: string[];
   /** If the chosen region fails, allow automatically moving to the next-best region. */
   allowRegionFailover: boolean;
   /** Store the password so expired tokens can be renewed without user action. */
@@ -81,6 +90,8 @@ export interface RouterSnapshot {
   proxy: ActiveProxy | null;
   /** Proxy being validated (connecting); only the extension's health probe may use it. */
   candidate: ActiveProxy | null;
+  /** Per-region proxies for containers mapped to a specific region (only while routable). */
+  regionProxies: Readonly<Record<string, ActiveProxy>>;
   settings: Settings;
   /** moz-extension://<uuid>/ of this extension. */
   extensionOrigin: string;
