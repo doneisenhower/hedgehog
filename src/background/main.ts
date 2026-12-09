@@ -6,7 +6,7 @@
  * get through before we have made a decision. Until the stored state is
  * loaded, every request waits on `ready`.
  */
-import { decide } from "../core/routing";
+import { decide, tabBypassReason } from "../core/routing";
 import type { Decision, RequestInfo } from "../core/types";
 import { fetchRegions, login, probe, tokenValid } from "../pia/api";
 import { measureAll } from "../net/latency";
@@ -240,6 +240,10 @@ async function handleMessage(req: Request): Promise<Response> {
       case "reconnect":
         void c.manualReconnect();
         break;
+      case "tabBypass": {
+        const tab = await browser.tabs.get(Number(req.tabId)).catch(() => null);
+        return { ok: true, state: c.uiState(), tabBypass: tab ? tabBypassReason(c.snapshot(), tab) : null };
+      }
       default:
         return { ok: false, error: "unknown request" };
     }
@@ -276,7 +280,45 @@ function onChange(state: UiState): void {
   });
   const msg: StateBroadcast = { type: "state", state };
   browser.runtime.sendMessage(msg).catch(() => undefined); // no popup open
+  scheduleTabBadges();
 }
+
+// ---------------- Per-tab "bypassed" indicator ----------------
+// A tab whose page goes direct while the proxy is on gets its own badge.
+// Tab-specific values override the global badge; null resets the tab to it.
+async function updateTabBadge(tab: browser.tabs.Tab): Promise<void> {
+  if (tab.id === undefined || !ctrl) return;
+  const reason = tabBypassReason(ctrl.snapshot(), tab);
+  const tabId = tab.id;
+  try {
+    if (reason) {
+      await browser.browserAction.setBadgeText({ tabId, text: "BYP" });
+      await browser.browserAction.setBadgeBackgroundColor({ tabId, color: "#2563eb" });
+      await browser.browserAction.setTitle({ tabId, title: `PIA Proxy: this tab goes DIRECT (${reason}); your real IP is visible to this site` });
+    } else {
+      await browser.browserAction.setBadgeText({ tabId, text: null });
+      await browser.browserAction.setBadgeBackgroundColor({ tabId, color: null });
+      await browser.browserAction.setTitle({ tabId, title: null });
+    }
+  } catch {
+    /* tab closed meanwhile */
+  }
+}
+
+let tabBadgeTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleTabBadges(): void {
+  if (tabBadgeTimer) return;
+  tabBadgeTimer = setTimeout(async () => {
+    tabBadgeTimer = null;
+    const tabs = await browser.tabs.query({}).catch(() => []);
+    await Promise.all(tabs.map(updateTabBadge));
+  }, 100);
+}
+
+browser.tabs.onUpdated.addListener((_id, info, tab) => {
+  // Re-apply after navigation too, since Firefox may reset tab-specific values on load.
+  if (info.url !== undefined || info.status !== undefined) void updateTabBadge(tab);
+});
 
 // ---------------- Startup ----------------
 async function start(): Promise<void> {

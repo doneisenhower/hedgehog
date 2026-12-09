@@ -1,5 +1,6 @@
 import { render } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { send } from "../../shared/messages";
 import type { UiState } from "../../shared/messages";
 import { STATUS_TEXT, useBackground } from "../shared/hooks";
 
@@ -48,8 +49,22 @@ function RegionPicker({ s, call, pending }: { s: UiState; call: ReturnType<typeo
   );
 }
 
+/** Why the active tab bypasses the proxy, if it does. Re-checked when state changes. */
+function useTabBypass(dep: unknown): string | null {
+  const [reason, setReason] = useState<string | null>(null);
+  useEffect(() => {
+    void browser.tabs.query({ active: true, currentWindow: true }).then(async ([tab]) => {
+      if (tab?.id === undefined) return setReason(null);
+      const r = await send({ type: "tabBypass", tabId: tab.id });
+      setReason(r.ok ? (r.tabBypass ?? null) : null);
+    });
+  }, [dep]);
+  return reason;
+}
+
 function Popup() {
   const { state: s, error, pending, call } = useBackground();
+  const bypass = useTabBypass(s);
   if (!s) return <div style="padding:16px" class="muted">Loading…</div>;
   return (
     <div style="padding:12px">
@@ -71,6 +86,11 @@ function Popup() {
         />
       </div>
       {s.lastError && s.intent.on && <div class={s.status === "blocked" ? "err small" : "warn small"}>{s.lastError}</div>}
+      {bypass && (
+        <div class="warn small" style="border-color:#2563eb;background:color-mix(in srgb,#2563eb 12%,transparent)">
+          <strong>This tab goes direct</strong> ({bypass}). This site sees your real IP; other tabs are unaffected.
+        </div>
+      )}
       {error && <div class="err small">{error}</div>}
       {s.intent.on && s.warnings.map((w) => <div class="warn small" key={w}>{w}</div>)}
       {!s.loggedIn && <Login call={call} pending={pending} />}

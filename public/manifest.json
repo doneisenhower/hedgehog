@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "PIA Proxy (unofficial)",
   "short_name": "PIA Proxy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Unofficial, fail-closed Firefox client for Private Internet Access HTTPS proxies. Not affiliated with Private Internet Access.",
   "icons": {
     "48": "icons/icon.svg",

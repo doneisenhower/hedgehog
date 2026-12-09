@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide } from "../src/core/routing";
+import { decide, tabBypassReason } from "../src/core/routing";
 import { defaultSettings } from "../src/storage/schema";
 import { ORIGIN, PROXY, snap } from "./fixtures";
 
@@ -75,5 +75,20 @@ describe("decide", () => {
       expect(decide(snap({ status: "blocked" }), ext("https://austria.http-proxy.privateinternetbrowsing.com/")).reason).toBe("latency-probe");
       expect(decide(snap({ status: "blocked" }), ext("https://x.http-proxy.privateinternetbrowsing.com.evil.com/")).kind).toBe("block");
     });
+  });
+});
+
+describe("tabBypassReason", () => {
+  const s = { ...defaultSettings(), bypassRules: ["bank.example"], containerRules: { c1: "direct" as const } };
+  it("labels bypassed pages", () => {
+    expect(tabBypassReason(snap({ settings: s }), { url: "https://www.bank.example/x", id: 3 })).toMatch(/bypass list/);
+    expect(tabBypassReason(snap({ settings: s }), { url: "http://192.168.1.1/", id: 3 })).toMatch(/local/);
+    expect(tabBypassReason(snap({ settings: s }), { url: "https://a.com/", id: 3, cookieStoreId: "c1" })).toMatch(/container/);
+  });
+  it("null for proxied pages, blocked pages, internal pages, or when off", () => {
+    expect(tabBypassReason(snap({ settings: s }), { url: "https://a.com/", id: 3 })).toBeNull();
+    expect(tabBypassReason(snap({ settings: s, status: "blocked" }), { url: "https://a.com/", id: 3 })).toBeNull();
+    expect(tabBypassReason(snap({ settings: s }), { url: "about:addons", id: 3 })).toBeNull();
+    expect(tabBypassReason(snap({ settings: s, intentOn: false }), { url: "https://www.bank.example/", id: 3 })).toBeNull();
   });
 });

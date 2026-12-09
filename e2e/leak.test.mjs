@@ -191,6 +191,23 @@ describe("PIA proxy e2e", { timeout: 600_000 }, () => {
     assert.ok((await s.visit(`${SITE}/${p2}`)).ok);
     assert.equal(m.directHits("bypass.test").filter((h) => h.path === `/${p1}`).length, 1);
     assertNoLeaks("bypass");
+    // Per-tab indicator: the bypassed tab shows BYP, a proxied tab doesn't.
+    await s.visit(`http://bypass.test:8080/${uniq("badge")}`);
+    const main = await s.driver.getWindowHandle();
+    await s.driver.switchTo().newWindow("tab");
+    await s.openPopup();
+    const badges = await s.driver.executeAsyncScript(`
+      const done = arguments[arguments.length - 1];
+      (async () => {
+        await new Promise((r) => setTimeout(r, 500));
+        const [byp] = await browser.tabs.query({ url: "*://bypass.test/*" });
+        const [self] = await browser.tabs.query({ active: true, currentWindow: true });
+        return [await browser.browserAction.getBadgeText({ tabId: byp.id }), await browser.browserAction.getBadgeText({ tabId: self.id })];
+      })().then(done, (e) => done(["ERR " + e]));
+    `);
+    assert.deepEqual(badges, ["BYP", "ON!"]); // ON! = connected with a warning (private windows not allowed in tests)
+    await s.driver.close();
+    await s.driver.switchTo().window(main);
   });
 
   it("WebRTC exposes no host/srflx candidates while on", async () => {

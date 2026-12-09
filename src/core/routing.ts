@@ -91,3 +91,24 @@ export function decide(snap: RouterSnapshot, req: RequestInfo): Decision {
   }
   return { kind: "block", reason: `status-${snap.status}` };
 }
+
+const BYPASS_LABELS: Record<string, string> = {
+  local: "local network address",
+  "bypass-rule": "on your bypass list",
+  "container-direct": "container set to direct",
+  "not-listed": "not in your proxy-only list",
+};
+
+/**
+ * Why a tab's page goes direct even though the proxy is on, or null if it is
+ * proxied (or the proxy is off). Uses the same decide() as real traffic, so
+ * the indicator can't disagree with actual routing.
+ */
+export function tabBypassReason(
+  snap: RouterSnapshot,
+  tab: { url?: string | undefined; id?: number | undefined; cookieStoreId?: string | undefined },
+): string | null {
+  if (!snap.intentOn || !tab.url || !/^(https?|wss?):/.test(tab.url)) return null;
+  const d = decide(snap, { url: tab.url, tabId: tab.id ?? 0, cookieStoreId: tab.cookieStoreId });
+  return d.kind === "direct" ? (BYPASS_LABELS[d.reason] ?? null) : null;
+}

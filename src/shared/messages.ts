@@ -22,9 +22,12 @@ export type Request =
   | { type: "logout" }
   | { type: "saveSettings"; settings: Settings }
   | { type: "refreshLatency" }
-  | { type: "reconnect" };
+  | { type: "reconnect" }
+  | { type: "tabBypass"; tabId: number };
 
-export type Response = { ok: true; state: UiState } | { ok: false; error: string; state?: UiState };
+export type Response =
+  | { ok: true; state: UiState; tabBypass?: string | null }
+  | { ok: false; error: string; state?: UiState };
 
 export interface StateBroadcast {
   type: "state";
