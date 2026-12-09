@@ -338,6 +338,7 @@ async function start(): Promise<void> {
     onChange,
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    clearLoginDraft: () => void browser.storage.session.remove("loginDraft").catch(() => undefined),
     extensionOrigin: EXT_ORIGIN,
   });
   // init() sets status synchronously before its first await, so routing is

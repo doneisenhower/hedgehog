@@ -49,6 +49,9 @@ describe("PIA proxy e2e", { timeout: 600_000 }, () => {
     const r = await s.visit(`${SITE}/${uniq("off")}`);
     assert.ok(r.ok);
     assert.equal(m.directHits("site.test").length > 0, true);
+    // Let late subresources of this "off" page (e.g. the favicon) arrive
+    // before clearing, so they can't be mistaken for leaks later.
+    await new Promise((r) => setTimeout(r, 1500));
     m.state.hits.length = 0;
   });
 
@@ -61,6 +64,27 @@ describe("PIA proxy e2e", { timeout: 600_000 }, () => {
     assertNoLeaks("pre-login");
   });
 
+  it("login form keeps a draft across popup close/reopen", async () => {
+    const { By, until } = await import("selenium-webdriver");
+    await s.openPopup();
+    await s.driver.wait(until.elementLocated(By.css("input[type=text]")), 5000);
+    await s.driver.findElement(By.css("input[type=text]")).sendKeys("p7777777");
+    await s.driver.findElement(By.css("input[type=password]")).sendKeys("draft-pw");
+    await new Promise((r) => setTimeout(r, 300));
+    await s.openPopup(); // reload = popup closed and reopened
+    await s.driver.wait(until.elementLocated(By.css("input[type=text]")), 5000);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(await s.driver.findElement(By.css("input[type=text]")).getAttribute("value"), "p7777777");
+    assert.equal(await s.driver.findElement(By.css("input[type=password]")).getAttribute("value"), "draft-pw");
+    // Kept in memory-only session storage, never in storage.local
+    const where = await s.driver.executeAsyncScript(`
+      const done = arguments[arguments.length - 1];
+      Promise.all([browser.storage.session.get("loginDraft"), browser.storage.local.get(null)])
+        .then(([sess, local]) => done({ inSession: !!sess.loginDraft, inLocal: JSON.stringify(local).includes("draft-pw") }));
+    `);
+    assert.deepEqual(where, { inSession: true, inLocal: false });
+  });
+
   it("wrong password is rejected and stays blocked", async () => {
     const r = await s.send({ type: "login", username: USER, password: "nope", remember: true });
     assert.equal(r.ok, false);
@@ -71,6 +95,10 @@ describe("PIA proxy e2e", { timeout: 600_000 }, () => {
   it("login connects; traffic goes through the proxy; evil server-list entry is rejected", async () => {
     const r = await s.send({ type: "login", username: USER, password: PASS, remember: true });
     assert.ok(r.ok, r.error);
+    const draft = await s.driver.executeAsyncScript(
+      "const done = arguments[arguments.length - 1]; browser.storage.session.get('loginDraft').then((x) => done(x.loginDraft ?? null));",
+    );
+    assert.equal(draft, null, "login draft should be wiped after a successful login");
     const st = await s.waitFor((x) => x.status === "connected", "connected");
     assert.equal(st.exitIp, "203.0.113.7");
     assert.deepEqual(st.regions.map((x) => x.id).sort(), ["alpha", "beta", "gamma"]);

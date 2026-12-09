@@ -4,16 +4,66 @@ import { send } from "../../shared/messages";
 import type { UiState } from "../../shared/messages";
 import { STATUS_TEXT, useBackground } from "../shared/hooks";
 
+/**
+ * The popup closes whenever focus leaves it (e.g. to copy from a password
+ * manager), so the login form keeps a draft. It lives in storage.session:
+ * in memory only, never on disk, gone when Firefox closes. It is also dropped
+ * after DRAFT_TTL_MS or a successful login.
+ */
+const DRAFT_KEY = "loginDraft";
+const DRAFT_TTL_MS = 5 * 60_000;
+interface Draft {
+  username: string;
+  password: string;
+  remember: boolean;
+  at: number;
+}
+
 function Login({ call, pending }: { call: ReturnType<typeof useBackground>["call"]; pending: boolean }) {
   const [username, setU] = useState("");
   const [password, setP] = useState("");
   const [remember, setR] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    void browser.storage.session
+      .get(DRAFT_KEY)
+      .then((r) => {
+        const d = r[DRAFT_KEY] as Draft | undefined;
+        if (d && Date.now() - d.at < DRAFT_TTL_MS) {
+          // Never overwrite what was typed before the draft finished loading.
+          if (typeof d.username === "string") setU((cur) => cur || d.username);
+          if (typeof d.password === "string") setP((cur) => cur || d.password);
+          setR(d.remember !== false);
+        } else if (d) {
+          void browser.storage.session.remove(DRAFT_KEY);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return; // don't overwrite the draft before it has been read
+    if (!username && !password) {
+      void browser.storage.session.remove(DRAFT_KEY).catch(() => undefined);
+      return;
+    }
+    const draft: Draft = { username, password, remember, at: Date.now() };
+    void browser.storage.session.set({ [DRAFT_KEY]: draft }).catch(() => undefined);
+  }, [username, password, remember, loaded]);
+
   return (
     <form
       class="card"
       onSubmit={(e) => {
         e.preventDefault();
-        void call({ type: "login", username, password, remember }).then((ok) => ok && setP(""));
+        void call({ type: "login", username, password, remember }).then((ok) => {
+          if (ok) {
+            setP("");
+            void browser.storage.session.remove(DRAFT_KEY).catch(() => undefined);
+          }
+        });
       }}
     >
       <strong>Log in to PIA</strong>

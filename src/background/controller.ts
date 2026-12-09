@@ -23,6 +23,8 @@ export interface Deps {
   onChange(state: UiState): void;
   now(): number;
   sleep(ms: number): Promise<void>;
+  /** Drops the popup's unsent login form draft (kept in session storage). */
+  clearLoginDraft?(): void;
   extensionOrigin: string;
 }
 
@@ -174,6 +176,7 @@ export class Controller {
     await this.d.save({ auth, settings });
     this.lastError = null;
     this.releaseLoginWaiters(token);
+    this.d.clearLoginDraft?.();
     if (this.p.intent.on && this.status === "blocked") {
       this.dispatch({ type: "INTENT_ON" });
       void this.connect("login");
