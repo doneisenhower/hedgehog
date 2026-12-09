@@ -6,3 +6,4 @@ e2e/.profile*/
 *.log
 e2e/.certs/
 e2e/.cache/
+.env
