@@ -353,3 +353,19 @@ describe("region proxies, region list changes, activity log", () => {
     expect(h.c.getEvents()).toEqual([]);
   });
 });
+
+describe("private-window warning", () => {
+  it("is shown when private access is missing, can be dismissed, and clears when access is granted", async () => {
+    let allowed = false;
+    const h = setup();
+    h.deps.isIncognitoAllowed = async () => allowed;
+    await h.c.init();
+    await settle();
+    expect(h.c.uiState()).toMatchObject({ privateWindowsUnprotected: true, showPrivateWindowWarning: true });
+    await h.c.saveSettings({ ...h.c.uiState().settings, dismissPrivateWindowWarning: true });
+    expect(h.c.uiState()).toMatchObject({ privateWindowsUnprotected: true, showPrivateWindowWarning: false });
+    allowed = true;
+    await h.c.refreshIncognito();
+    expect(h.c.uiState()).toMatchObject({ privateWindowsUnprotected: false, showPrivateWindowWarning: false });
+  });
+});

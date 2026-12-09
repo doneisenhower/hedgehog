@@ -191,6 +191,23 @@ function Popup() {
           </div>
         )}
         {error && <div class="err small">{error}</div>}
+        {s.intent.on && s.showPrivateWindowWarning && (
+          <div class="warn small row-flex" style="align-items:flex-start">
+            <span style="flex:1">
+              ⚠️ Private windows are NOT protected: allow this extension to "Run in Private Windows" in about:addons.
+            </span>
+            <button
+              class="ghost small"
+              style="padding:0 4px;line-height:1"
+              title="Dismiss (you can bring it back in Settings)"
+              aria-label="Dismiss warning"
+              disabled={pending}
+              onClick={() => void call({ type: "saveSettings", settings: { ...s.settings, dismissPrivateWindowWarning: true } })}
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {s.intent.on && s.warnings.map((w) => <div class="warn small" key={w}>⚠️ {w}</div>)}
         {!s.loggedIn && <Login call={call} pending={pending} />}
         {s.loggedIn && <RegionPicker s={s} call={call} pending={pending} />}

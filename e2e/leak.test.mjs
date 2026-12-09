@@ -238,6 +238,19 @@ describe("PIA proxy e2e", { timeout: 600_000 }, () => {
     await s.driver.switchTo().window(main);
   });
 
+  it("private-window warning can be dismissed; badge drops the warning", async () => {
+    let st = await s.state();
+    assert.equal(st.showPrivateWindowWarning, true);
+    await s.send({ type: "saveSettings", settings: { ...st.settings, dismissPrivateWindowWarning: true } });
+    st = await s.state();
+    assert.equal(st.showPrivateWindowWarning, false);
+    assert.equal(st.privateWindowsUnprotected, true); // still reported, just not nagging
+    const badge = await s.driver.executeAsyncScript(
+      "const done = arguments[arguments.length - 1]; browser.browserAction.getBadgeText({}).then(done);",
+    );
+    assert.equal(badge, "ON");
+  });
+
   it("WebRTC exposes no host/srflx candidates while on", async () => {
     await s.visit(`${SITE}/${uniq("webrtc")}`);
     const cands = await s.driver.executeAsyncScript(`

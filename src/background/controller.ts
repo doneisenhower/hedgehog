@@ -103,12 +103,9 @@ export class Controller {
 
   uiState(): UiState {
     const warnings = [...this.privacyWarnings];
-    if (!this.incognitoAllowed) {
-      warnings.unshift(
-        'Private windows are NOT protected: allow this extension to "Run in Private Windows" in about:addons.',
-      );
-    }
     return {
+      privateWindowsUnprotected: !this.incognitoAllowed,
+      showPrivateWindowWarning: !this.incognitoAllowed && !this.p.settings.dismissPrivateWindowWarning,
       status: this.status,
       intent: { ...this.p.intent },
       loggedIn: !!this.p.auth,
@@ -125,6 +122,19 @@ export class Controller {
   }
 
   // ---------- lifecycle ----------
+
+  /**
+   * Re-checks private-window access. Firefox has no event for this setting
+   * changing, so the popup asks each time it opens.
+   */
+  async refreshIncognito(): Promise<void> {
+    const allowed = await this.d.isIncognitoAllowed().catch(() => false);
+    if (allowed !== this.incognitoAllowed) {
+      this.incognitoAllowed = allowed;
+      this.log(allowed ? "info" : "warn", allowed ? "Private windows are now protected" : "Private windows are no longer protected");
+      this.changed();
+    }
+  }
 
   async init(): Promise<void> {
     // Status must be "connecting" synchronously, before the first await, so

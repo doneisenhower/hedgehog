@@ -45,6 +45,7 @@ export function defaultSettings(): Settings {
     favoriteRegions: [],
     allowRegionFailover: true,
     rememberPassword: true,
+    dismissPrivateWindowWarning: false,
     privacy: {
       webrtc: "proxy_only",
       trackingProtection: true,
@@ -97,6 +98,7 @@ export function validateSettings(v: unknown): Settings {
     favoriteRegions: strArr(v.favoriteRegions, 100).filter((x) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x)),
     allowRegionFailover: bool(v.allowRegionFailover, d.allowRegionFailover),
     rememberPassword: bool(v.rememberPassword, d.rememberPassword),
+    dismissPrivateWindowWarning: bool(v.dismissPrivateWindowWarning, d.dismissPrivateWindowWarning),
     privacy: {
       webrtc: oneOf(p.webrtc, ["proxy_only", "disable"] as const, d.privacy.webrtc),
       trackingProtection: bool(p.trackingProtection, d.privacy.trackingProtection),

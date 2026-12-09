@@ -218,6 +218,7 @@ async function handleMessage(req: Request): Promise<Response> {
   try {
     switch (req?.type) {
       case "getState":
+        await c.refreshIncognito();
         break;
       case "setIntent":
         await c.setIntent(!!req.on, typeof req.region === "string" ? req.region : undefined);
@@ -290,7 +291,7 @@ function onChange(state: UiState): void {
     lastIcon = ICONS[state.status];
     void browser.browserAction.setIcon({ path: lastIcon });
   }
-  const warn = state.warnings.length > 0 && state.intent.on;
+  const warn = (state.warnings.length > 0 || state.showPrivateWindowWarning) && state.intent.on;
   void browser.browserAction.setBadgeText({ text: warn && state.status === "connected" ? "ON!" : b.text });
   void browser.browserAction.setBadgeBackgroundColor({ color: warn && state.status === "connected" ? "#d97706" : b.color });
   void browser.browserAction.setTitle({

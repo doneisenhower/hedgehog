@@ -11,6 +11,10 @@ export interface UiState {
   exitIp: string | null;
   lastError: string | null;
   warnings: string[];
+  /** Private windows bypass the proxy (extension not allowed in private browsing). */
+  privateWindowsUnprotected: boolean;
+  /** ...and the user hasn't dismissed the warning. */
+  showPrivateWindowWarning: boolean;
   settings: Settings;
   busy: boolean;
 }

@@ -59,6 +59,8 @@ export interface Settings {
   allowRegionFailover: boolean;
   /** Store the password so expired tokens can be renewed without user action. */
   rememberPassword: boolean;
+  /** User hid the "private windows are not protected" warning in the popup. */
+  dismissPrivateWindowWarning: boolean;
   privacy: {
     webrtc: WebRtcMode;
     trackingProtection: boolean;

@@ -1,6 +1,6 @@
 {
   "manifest_version": 2,
-  "name": "Hedgehog: fail-closed proxy for PIA",
+  "name": "Hedgehog for PIA",
   "short_name": "Hedgehog",
   "version": "0.2.0",
   "description": "Unofficial, fail-closed Firefox client for Private Internet Access (PIA) HTTPS proxies, with a kill switch, split tunneling and leak protection. Not affiliated with PIA.",

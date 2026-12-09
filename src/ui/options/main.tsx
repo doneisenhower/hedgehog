@@ -89,7 +89,18 @@ function Options() {
   const setPriv = (patch: Partial<Settings["privacy"]>) => set({ privacy: { ...draft.privacy, ...patch } });
 
   const save = async () => {
-    const ok = await call({ type: "saveSettings", settings: { ...draft, bypassRules: lines(bypass), proxyOnlyRules: lines(only) } });
+    // Favourites and the private-window dismissal are changed from the popup;
+    // take them from live state so a stale draft here can't undo them.
+    const ok = await call({
+      type: "saveSettings",
+      settings: {
+        ...draft,
+        bypassRules: lines(bypass),
+        proxyOnlyRules: lines(only),
+        favoriteRegions: state.settings.favoriteRegions,
+        dismissPrivateWindowWarning: state.settings.dismissPrivateWindowWarning,
+      },
+    });
     setSaved(ok);
   };
 
@@ -106,6 +117,26 @@ function Options() {
         </div>
       </div>
       <p class="small muted">Unofficial fail-closed client for Private Internet Access HTTPS proxies. Not affiliated with PIA.</p>
+      {state.privateWindowsUnprotected && (
+        <div class="warn row-flex">
+          <span style="flex:1">
+            Private windows are NOT protected: allow this extension to "Run in Private Windows" in about:addons.
+            {state.settings.dismissPrivateWindowWarning && <span class="muted"> (This warning is hidden in the popup.)</span>}
+          </span>
+          {state.settings.dismissPrivateWindowWarning && (
+            <button
+              class="small"
+              onClick={() => {
+                const next = { ...draft, dismissPrivateWindowWarning: false };
+                setDraft(next);
+                void call({ type: "saveSettings", settings: { ...state.settings, dismissPrivateWindowWarning: false } });
+              }}
+            >
+              Show in popup again
+            </button>
+          )}
+        </div>
+      )}
       {state.warnings.map((w) => <div class="warn" key={w}>{w}</div>)}
 
       <section class="card">
