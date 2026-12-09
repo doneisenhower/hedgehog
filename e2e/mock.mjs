@@ -82,9 +82,9 @@ export async function startMocks() {
     }
     if (url.pathname === "/proxy") {
       return json(200, [
-        { name: "Alpha", iso: "AA", dns: "alpha.proxy.test", ping: "127.0.0.1", port: 9443, mace: 80 },
-        { name: "Beta", iso: "BB", dns: "beta.proxy.test", ping: "127.0.0.1", port: 9444, mace: 80 },
-        { name: "Gamma (never up)", iso: "GG", dns: "gamma.proxy.test", ping: "127.0.0.1", port: 9445, mace: 80 },
+        { name: "Alpha", iso: "CH", dns: "alpha.proxy.test", ping: "127.0.0.1", port: 9443, mace: 80 },
+        { name: "Beta", iso: "IS", dns: "beta.proxy.test", ping: "127.0.0.1", port: 9444, mace: 80 },
+        { name: "Gamma (never up)", iso: "NZ", dns: "gamma.proxy.test", ping: "127.0.0.1", port: 9445, mace: 80 },
         { name: "Evil", iso: "EV", dns: "evil.example.com", ping: "1.1.1.1", port: 443, mace: 80 },
       ]);
     }

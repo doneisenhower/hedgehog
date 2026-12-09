@@ -1,5 +1,11 @@
 # Hedgehog
 
+<p align="center">
+  <img src="docs/screenshots/popup-protected.png" width="280" alt="Popup: protected">
+  <img src="docs/screenshots/popup-off.png" width="280" alt="Popup: off">
+  <img src="docs/screenshots/popup-login.png" width="280" alt="Popup: log in">
+</p>
+
 A fail-closed Firefox client for Private Internet Access HTTPS proxies. It is not affiliated with PIA.
 
 ## Guarantees (tested in `e2e/`)
@@ -20,3 +26,10 @@ npm run package   # -> artifacts/*.zip
 ```
 To install permanently, the extension has to be signed through AMO (it can be unlisted). Temporary installs through `about:debugging` disappear when Firefox restarts.
 After installing, allow **Run in Private Windows** in about:addons, or private windows bypass the proxy. The popup warns you if this is off.
+
+## Screenshots
+| Settings | Kill switch |
+|---|---|
+| <img src="docs/screenshots/settings.png" width="420"> | <img src="docs/screenshots/blocked.png" width="420"> |
+
+Screenshots come from the e2e test setup with mock PIA servers, so the account, regions and IPs shown are fake.
