@@ -7,7 +7,7 @@ import { HOSTS } from "./mock.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 const CACHE = join(import.meta.dirname, ".cache");
-export const ADDON_ID = "pia-proxy-unofficial@local";
+export const ADDON_ID = "pia-proxy-250c3dc5@unofficial";
 export const UUID = "0d6b1f8e-5c1e-4b8a-9f00-e2e000000001";
 export const EXT = `moz-extension://${UUID}`;
 
