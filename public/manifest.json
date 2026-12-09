@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Hedgehog for PIA",
   "short_name": "Hedgehog",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Unofficial, fail-closed Firefox client for Private Internet Access (PIA) HTTPS proxies, with a kill switch, split tunneling and leak protection. Not affiliated with PIA.",
   "icons": {
     "48": "icons/hedgehog.svg",
